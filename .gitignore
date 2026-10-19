@@ -16,6 +16,9 @@
 # Typechain output
 /types
 
+# Deployment smoke-test records belong to the ephemeral local chain only.
+/deployments/31337-*.json
+
 # Environment files
 .env
 .env.*
