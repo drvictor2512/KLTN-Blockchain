@@ -75,12 +75,37 @@ try {
   console.log(`Lan dau tien: ${firstGas}`);
   console.log(`${RUNS} lan tiep theo: mean=${g.toFixed(1)} std=${std(gasRuns).toFixed(2)} min=${Math.min(...gasRuns)} max=${Math.max(...gasRuns)}`);
 
-  // 2) So sánh chiến lược cho 1 hợp đồng (2 tài liệu)
-  const separate = (await anchor(randomLeaf())) + (await anchor(randomLeaf()));
-  const merkle = await anchor(buildMerkle([randomLeaf(), randomLeaf()]).root);
-  console.log("\n=== 2. Chien luoc cho 1 hop dong ===");
-  console.log(`Ghi rieng 2 gia tri bam (2 giao dich): ${separate}`);
-  console.log(`Ghi 1 Merkle Root (1 giao dich):      ${merkle}`);
+  // 2) So sánh chiến lược cho 1 hợp đồng (2 tài liệu), mỗi chiến lược đo RUNS lần
+  //    (a) ghi riêng 2 giá trị băm bằng 2 giao dịch anchorBatch
+  //    (b) ghi cả 2 giá trị băm trong 1 giao dịch (PairRegistryBench, không Merkle)
+  //    (c) ghi 1 Merkle Root (cơ chế hiện tại)
+  const pairRegistry = await ethers.deployContract("PairRegistryBench");
+  await pairRegistry.waitForDeployment();
+  const anchorPair = async (s: string, f: string) => {
+    const tx = await pairRegistry.anchorPair(s, f);
+    const receipt = await tx.wait();
+    return Number(receipt!.gasUsed);
+  };
+  const pairFirst = await anchorPair(randomLeaf(), randomLeaf()); // pairCount 0 -> 1
+
+  const sepRuns: number[] = [];
+  const pairRuns: number[] = [];
+  const merkleRuns: number[] = [];
+  for (let i = 0; i < RUNS; i++) {
+    sepRuns.push((await anchor(randomLeaf())) + (await anchor(randomLeaf())));
+    pairRuns.push(await anchorPair(randomLeaf(), randomLeaf()));
+    merkleRuns.push(await anchor(buildMerkle([randomLeaf(), randomLeaf()]).root));
+  }
+  const fmt = (a: number[]) =>
+    `mean=${mean(a).toFixed(1)} std=${std(a).toFixed(2)} min=${Math.min(...a)} max=${Math.max(...a)}`;
+  const pct = (x: number, base: number) => ((1 - x / base) * 100).toFixed(1) + "%";
+  console.log("\n=== 2. Chien luoc cho 1 hop dong (" + RUNS + " lan) ===");
+  console.log(`(a) Ghi rieng 2 gia tri bam, 2 giao dich: ${fmt(sepRuns)}`);
+  console.log(`(b) Ghi 2 gia tri bam, 1 giao dich:       ${fmt(pairRuns)}  (lan dau: ${pairFirst})`);
+  console.log(`(c) Ghi 1 Merkle Root, 1 giao dich:       ${fmt(merkleRuns)}`);
+  console.log(`(b) so voi (a): giam ${pct(mean(pairRuns), mean(sepRuns))}`);
+  console.log(`(c) so voi (a): giam ${pct(mean(merkleRuns), mean(sepRuns))}`);
+  console.log(`(c) so voi (b): giam ${pct(mean(merkleRuns), mean(pairRuns))}  (chenh ${(mean(pairRuns) - mean(merkleRuns)).toFixed(0)} gas)`);
 
   // 3) Gom lô N hợp đồng (2N nút lá) vào một giao dịch
   console.log("\n=== 3. Gom lo N hop dong ===");
